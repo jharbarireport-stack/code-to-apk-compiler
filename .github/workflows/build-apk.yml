@@ -1,0 +1,56 @@
+name: Generate Android APK
+
+on:
+  repository_dispatch:
+    types: [build_apk]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-size: 16
+
+    - name: Install Cordova
+      run: npm install -g cordova
+
+    - name: Create Cordova Project
+      run: |
+        cordova create myapp com.alhadi.codetoapp "${{ github.event.client_payload.app_name }}"
+        cd myapp
+        cordova platform add android --save
+
+    - name: Download Logo and Inject Code
+      run: |
+        cd myapp/www
+        rm index.html
+        echo '${{ github.event.client_payload.html_content }}' > index.html
+        if [ "${{ github.event.client_payload.logo_url }}" != "" ]; then
+          curl -o logo.png "${{ github.event.client_payload.logo_url }}"
+          sed -i '/<head>/a <link rel="icon" href="logo.png">' index.html
+        fi
+
+    - name: Setup Java JDK
+      uses: actions/setup-java@v3
+      with:
+        distribution: 'zulu'
+        java-version: '11'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v2
+
+    - name: Build Android APK
+      run: |
+        cd myapp
+        cordova build android --release -- --packageType=apk
+
+    - name: Upload APK to Artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: ${{ github.event.client_payload.app_name }}-APK
+        path: myapp/platforms/android/app/build/outputs/apk/release/app-release-unsigned.apk
